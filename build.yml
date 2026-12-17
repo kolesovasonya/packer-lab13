@@ -1,0 +1,19 @@
+- name: Подготовить образ
+  hosts: all
+  become: true
+  gather_facts: false
+
+  pre_tasks:
+    - name: дождаться cloud-init
+      command: cloud-init status --wait
+      changed_when: false
+
+  roles:
+    - web
+
+  post_tasks:
+    - name: сбросить cloud-init
+      command: cloud-init clean --logs --machine-id
+
+    - name: убрать ssh-ключи временной ВМ
+      shell: rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub

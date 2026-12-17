@@ -1,0 +1,14 @@
+all:
+  hosts:
+    localhost:
+      ansible_connection: local
+      ansible_python_interpreter: "{{ ansible_playbook_python }}"
+      yc_profile: university
+      vm_name: pr13-pmi-kolesova
+      ssh_key: "{{ lookup('env', 'HOME') }}/.ssh/id_ed25519_yc_university"
+
+      folder_id: "{{ lookup('env', 'PKR_VAR_folder_id') }}"
+      subnet_id: "{{ lookup('env', 'PKR_VAR_subnet_id') }}"
+      security_group_id: "{{ lookup('env', 'PKR_VAR_security_group_id') }}"
+      zone: "{{ lookup('env', 'PKR_VAR_zone') }}"
+      image_id: "{{ (lookup('file', 'manifest.json') | from_json).builds[-1].artifact_id }}"

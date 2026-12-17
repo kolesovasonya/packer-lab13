@@ -1,0 +1,14 @@
+.env
+*.pkrvars.hcl
+*.pem
+*.key
+id_*
+*.pub
+*.retry
+.venv/
+.ansible/
+.known_hosts*
+packer_cache/
+manifest.json
+__pycache__/
+.DS_Store

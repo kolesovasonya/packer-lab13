@@ -1,0 +1,95 @@
+- name: ВМ в Yandex Cloud
+  hosts: localhost
+  gather_facts: false
+  vars:
+    yc: "yc --profile {{ yc_profile }} --folder-id {{ folder_id }} compute"
+
+  tasks:
+    - name: проверить параметры и ключ
+      assert:
+        that:
+          - folder_id != '' and zone != '' and subnet_id != '' and security_group_id != ''
+          - image_id | length > 0
+          - ssh_key is file and (ssh_key + '.pub') is file
+
+    - name: список ВМ
+      command: "{{ yc }} instance list --format json"
+      register: instances
+      changed_when: false
+
+    - name: найти виртуалку по имени
+      set_fact:
+        found: "{{ (instances.stdout | from_json or []) | selectattr('name', 'equalto', vm_name) | list }}"
+
+    - name: Создать ВМ, если её ещё нет
+      command: >-
+        {{ yc }} instance create --name {{ vm_name }} --zone {{ zone }}
+        --labels lab={{ vm_name }}
+        --platform standard-v3 --cores=2 --core-fraction=20 --memory=2GB
+        --create-boot-disk image-id={{ image_id }},type=network-hdd,auto-delete=true
+        --network-interface subnet-id={{ subnet_id }},nat-ip-version=ipv4,security-group-ids={{ security_group_id }}
+        --ssh-key "{{ ssh_key }}.pub" --format json
+      when: found | length == 0
+      register: created
+
+    - name: выбрать ВМ
+      set_fact:
+        vm: "{{ found[0] if found else created.stdout | from_json }}"
+
+    - name: проверить метку, зону и статус ВМ
+      assert:
+        that:
+          - found | length <= 1
+          - vm.labels.lab | default('') == vm_name
+          - vm.zone_id == zone and vm.status == 'RUNNING'
+
+    - name: получить данные диска
+      command: "{{ yc }} disk get --id {{ vm.boot_disk.disk_id }} --format json"
+      register: disk
+      changed_when: false
+
+    - name: сверить id образа
+      assert:
+        that: (disk.stdout | from_json).source_image_id == image_id
+        success_msg: "VM {{ vm.id }}, диск {{ vm.boot_disk.disk_id }}, образ {{ image_id }}"
+        fail_msg: у ВМ другой образ
+
+    - name: добавить ВМ в inventory
+      add_host:
+        name: lab13
+        ansible_host: "{{ vm.network_interfaces[0].primary_v4_address.one_to_one_nat.address }}"
+        ansible_user: yc-user
+        ansible_ssh_private_key_file: "{{ ssh_key }}"
+        ansible_ssh_common_args: >-
+          -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new
+          -o UserKnownHostsFile="{{ playbook_dir }}/.known_hosts"
+        ansible_python_interpreter: /usr/bin/python3
+      changed_when: false
+
+- name: Запуск приложения
+  hosts: lab13
+  gather_facts: false
+  tasks:
+    - name: дождаться ssh
+      wait_for_connection:
+        timeout: 240
+
+    - name: запустить службы и включить автозапуск
+      become: true
+      systemd:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+      loop: [lab13, nginx]
+
+    - include_tasks: check-http.yml
+
+    - name: проверить автозапуск
+      when: check_reboot | default(false) | bool
+      block:
+        - name: Перезагрузить ВМ и дождаться нового запуска
+          become: true
+          reboot:
+            reboot_timeout: 240
+
+        - include_tasks: check-http.yml

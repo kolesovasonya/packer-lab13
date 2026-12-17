@@ -1,0 +1,17 @@
+- name: проверить страницу через nginx
+  delegate_to: localhost
+  uri:
+    url: "http://{{ hostvars[inventory_hostname].ansible_host }}/"
+    return_content: true
+    use_proxy: false
+    timeout: 5
+  register: page
+  until:
+    - page.status == 200
+    - "'nginx' in page.server"
+    - "'Flask на ' in page.content"
+  retries: 12
+  delay: 3
+
+- debug:
+    msg: "HTTP {{ page.status }}, {{ page.server }}, {{ page.content }}"

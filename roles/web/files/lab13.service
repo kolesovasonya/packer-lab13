@@ -1,0 +1,12 @@
+[Unit]
+Description=Flask lab13
+After=network.target
+
+[Service]
+User=www-data
+WorkingDirectory=/opt/lab13
+ExecStart=/usr/bin/gunicorn --bind 127.0.0.1:8000 app:app
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

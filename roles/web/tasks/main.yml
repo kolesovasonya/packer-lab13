@@ -1,0 +1,40 @@
+- name: поставить пакеты
+  apt:
+    name: [python3, python3-flask, gunicorn, nginx]
+    update_cache: true
+    lock_timeout: 180
+    policy_rc_d: 101
+
+- name: создать папку для приложения
+  file:
+    path: /opt/lab13
+    state: directory
+    mode: "0755"
+
+- name: скопировать приложение и конфиги
+  copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: app.py, dest: /opt/lab13/app.py }
+    - { src: lab13.service, dest: /etc/systemd/system/lab13.service }
+    - { src: nginx.conf, dest: /etc/nginx/sites-available/default }
+
+- name: проверить конфиг nginx
+  command: nginx -t
+  changed_when: false
+
+- name: проверить запуск через gunicorn
+  command: gunicorn --check-config app:app
+  args:
+    chdir: /opt/lab13
+  changed_when: false
+
+- name: отключить службы до запуска ВМ
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+    daemon_reload: true
+  loop: [lab13, nginx]
